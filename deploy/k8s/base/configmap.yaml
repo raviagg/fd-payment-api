@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fd-payment-api-config
+  namespace: fd-fraud
+data:
+  APP_ENV: "dev"
+  RATE_LIMIT_RPS: "1000"
+  MAX_THROUGHPUT_RPS: "5000"

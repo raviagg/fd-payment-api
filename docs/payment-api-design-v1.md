@@ -258,5 +258,23 @@ flowchart LR
 ## Explicit Scope Decisions (Locked for V1)
 - No dedup/idempotency logic in this API; any dedup handling is downstream.
 - JSON is the only payload format for API and Kafka message values.
+
+## 4) Testing Strategy (Unit vs Testcontainers)
+
+### Unit Tests
+Use unit tests for deterministic logic that does not require real infrastructure:
+- Validation rules, rate limiting decisions, and error mapping.
+- JSON encoding/decoding and config parsing.
+- Service/handler behavior using stubs or mocks.
+- Metrics/logging invocation semantics.
+
+### Testcontainers Integration Tests
+Use Testcontainers when you need real broker behavior or client library semantics:
+- Kafka publish/consume correctness with real headers and partition keys.
+- Producer/client behavior that mocks do not faithfully reproduce (timeouts, retries, metadata).
+- Cross-component contract verification where infrastructure details matter.
+
+### Rule of Thumb
+Default to unit tests for speed and determinism. Add a Testcontainers integration test only when the behavior cannot be trusted without a real dependency.
 - No API auth in V1 (no API keys, mTLS, or OAuth2 for now).
 - Configurable rate limiting is required in V1.

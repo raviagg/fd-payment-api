@@ -1,0 +1,174 @@
+pipeline {
+  agent any
+
+  environment {
+    SCALA_HOME = '/usr/lib/jvm/java-11'
+    PATH = "${env.PATH}:${SCALA_HOME}/bin"
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+      }
+    }
+
+    stage('Unit + Integration Tests') {
+      steps {
+        sh 'sbt test'
+      }
+    }
+
+    stage('Build Fat Jar') {
+      when {
+        expression { return env.BUILD_IMAGE == 'true' }
+      }
+      steps {
+        sh 'sbt assembly'
+      }
+    }
+
+    stage('Build + Push Image') {
+      when {
+        expression { return env.BUILD_IMAGE == 'true' }
+      }
+      steps {
+        sh '''
+          if [ -z "$DOCKER_REGISTRY" ]; then
+            echo "DOCKER_REGISTRY must be set (e.g. registry.company.com)."
+            exit 1
+          fi
+
+          IMAGE_NAME=${IMAGE_NAME:-fd-payment-api}
+          IMAGE_TAG=${IMAGE_TAG:-${GIT_COMMIT:-${BUILD_NUMBER:-dev}}}
+          IMAGE_TAG=${IMAGE_TAG:0:12}
+          IMAGE_URI="${DOCKER_REGISTRY}/${IMAGE_NAME}:${IMAGE_TAG}"
+
+          DOCKER_USER=${DOCKER_USER:-${ARTIFACTORY_USER:-}}
+          DOCKER_PASSWORD=${DOCKER_PASSWORD:-${ARTIFACTORY_API_TOKEN:-}}
+          if [ -z "$DOCKER_USER" ] || [ -z "$DOCKER_PASSWORD" ]; then
+            echo "DOCKER_USER/DOCKER_PASSWORD or ARTIFACTORY_USER/ARTIFACTORY_API_TOKEN must be set."
+            exit 1
+          fi
+
+          echo "$DOCKER_PASSWORD" | docker login "$DOCKER_REGISTRY" -u "$DOCKER_USER" --password-stdin
+          docker build -f deploy/docker/Dockerfile -t "$IMAGE_URI" .
+          docker push "$IMAGE_URI"
+
+          echo "IMAGE_URI=$IMAGE_URI" > .image_uri
+        '''
+      }
+    }
+
+    stage('Update Helm Values') {
+      when {
+        expression { return env.BUILD_IMAGE == 'true' }
+      }
+      steps {
+        sh '''
+          if [ ! -f .image_uri ]; then
+            echo "Missing .image_uri from prior stage."
+            exit 1
+          fi
+          IMAGE_URI=$(cut -d= -f2 .image_uri)
+          IMAGE_REPO=${IMAGE_URI%:*}
+          IMAGE_TAG=${IMAGE_URI##*:}
+
+          VALUES_FILE=deploy/helm/payment-api/values.yaml
+          if [ ! -f "$VALUES_FILE" ]; then
+            echo "Helm values file not found: $VALUES_FILE"
+            exit 1
+          fi
+
+          # Update image.repository and image.tag.
+          sed -i.bak -E "s|(^[[:space:]]*repository:).*|\\1 ${IMAGE_REPO}|g" "$VALUES_FILE"
+          sed -i.bak -E "s|(^[[:space:]]*tag:).*|\\1 \\\"${IMAGE_TAG}\\\"|g" "$VALUES_FILE"
+          rm -f "$VALUES_FILE.bak"
+
+          git status --short
+        '''
+      }
+    }
+
+    stage('Commit + Push Helm Update') {
+      when {
+        expression { return env.BUILD_IMAGE == 'true' && env.PUSH_HELM == 'true' }
+      }
+      steps {
+        sh '''
+          GIT_PUSH_USER=${GIT_PUSH_USER:-}
+          GIT_PUSH_TOKEN=${GIT_PUSH_TOKEN:-}
+          GIT_PUSH_EMAIL=${GIT_PUSH_EMAIL:-ci@local}
+
+          if [ -z "$GIT_PUSH_USER" ] || [ -z "$GIT_PUSH_TOKEN" ]; then
+            echo "GIT_PUSH_USER and GIT_PUSH_TOKEN must be set when PUSH_HELM=true."
+            exit 1
+          fi
+
+          git config user.name "$GIT_PUSH_USER"
+          git config user.email "$GIT_PUSH_EMAIL"
+
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No helm changes to commit."
+            exit 0
+          fi
+
+          git add deploy/helm/payment-api/values.yaml
+          git commit -m "ci: update image tag for deployment"
+
+          REMOTE_URL=$(git config --get remote.origin.url)
+          if echo "$REMOTE_URL" | grep -q '^https://'; then
+            AUTH_URL=$(echo "$REMOTE_URL" | sed -E "s#https://#https://${GIT_PUSH_USER}:${GIT_PUSH_TOKEN}@#")
+            git push "$AUTH_URL" HEAD:$(git rev-parse --abbrev-ref HEAD)
+          else
+            echo "Unsupported remote URL for token push: $REMOTE_URL"
+            exit 1
+          fi
+        '''
+      }
+    }
+
+    stage('Performance Tests (Post-Deploy)') {
+      when {
+        expression { return env.RUN_PERF == 'true' && env.BUILD_IMAGE == 'true' && env.PUSH_HELM == 'true' }
+      }
+      steps {
+        sh '''
+          if [ -n "$DEPLOY_WAIT_SECONDS" ]; then
+            echo "Waiting for deployment to complete: ${DEPLOY_WAIT_SECONDS}s"
+            sleep "$DEPLOY_WAIT_SECONDS"
+          fi
+          if [ -z "$PERF_API_BASE_URL" ] && [ -z "$API_BASE_URL" ]; then
+            echo "PERF_API_BASE_URL or API_BASE_URL must be set for performance tests."
+            exit 1
+          fi
+          export API_BASE_URL=${PERF_API_BASE_URL:-$API_BASE_URL}
+          k6 run tests/performance/k6/payment_api_perf.js
+        '''
+      }
+    }
+
+    stage('E2E Tests (Post-Deploy)') {
+      when {
+        expression { return env.RUN_E2E == 'true' && env.BUILD_IMAGE == 'true' && env.PUSH_HELM == 'true' }
+      }
+      steps {
+        sh '''
+          if [ -n "$DEPLOY_WAIT_SECONDS" ]; then
+            echo "Waiting for deployment to complete: ${DEPLOY_WAIT_SECONDS}s"
+            sleep "$DEPLOY_WAIT_SECONDS"
+          fi
+        '''
+        dir('tests/e2e/cucumber') {
+          sh 'mvn -q test'
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      junit allowEmptyResults: true, testResults: '**/target/test-reports/*.xml, **/surefire-reports/*.xml'
+    }
+  }
+}

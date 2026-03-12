@@ -1,0 +1,9 @@
+# Prometheus scrape config fragment (to be merged into cluster Prometheus config)
+# TODO: update namespace, labels, and service endpoint names
+
+scrape_configs:
+  - job_name: fd-payment-api
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - fd-payment-api.default.svc.cluster.local:8080

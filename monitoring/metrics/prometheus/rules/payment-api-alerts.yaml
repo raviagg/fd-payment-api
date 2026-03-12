@@ -1,0 +1,49 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: fd-payment-api-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: fd-payment-api
+      rules:
+        - alert: PaymentApiHigh5xxRate
+          expr: rate(fd_payment_api_http_requests_total{status=~"5.."}[5m]) > 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High 5xx rate on fd-payment-api"
+            description: "5xx responses are above threshold for 10 minutes."
+        - alert: PaymentApiHigh429Rate
+          expr: rate(fd_payment_api_http_requests_total{status="429"}[5m]) > 5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High 429 rate on fd-payment-api"
+            description: "Rate-limit responses are elevated for 10 minutes."
+        - alert: PaymentApiKafkaPublishFailures
+          expr: rate(fd_payment_api_publish_duration_ms_count{result="failure"}[5m]) > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Kafka publish failures detected"
+            description: "Payment API is failing to publish events to Kafka."
+        - alert: PaymentApiHighValidationFailures
+          expr: rate(fd_payment_api_validation_failures_total[5m]) > 5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High validation failure rate"
+            description: "422 validation failures are elevated for 10 minutes."
+        - alert: PaymentApiHighLatency
+          expr: histogram_quantile(0.95, rate(fd_payment_api_http_request_duration_ms_sum[5m]) / rate(fd_payment_api_http_request_duration_ms_count[5m])) > 250
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "High request latency"
+            description: "p95 request latency exceeds 250ms for 10 minutes."

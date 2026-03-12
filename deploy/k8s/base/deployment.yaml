@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fd-payment-api
+  namespace: fd-fraud
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: fd-payment-api
+  template:
+    metadata:
+      labels:
+        app: fd-payment-api
+    spec:
+      containers:
+        - name: fd-payment-api
+          image: your-registry/fd-payment-api:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: fd-payment-api-config
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"

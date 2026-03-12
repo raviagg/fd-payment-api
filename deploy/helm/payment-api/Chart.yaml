@@ -1,0 +1,6 @@
+apiVersion: v2
+name: fd-payment-api
+version: 0.1.0
+appVersion: "0.1.0"
+description: Helm chart scaffold for fraud detection payment API
+type: application

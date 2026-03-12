@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "fd-payment-api.fullname" . }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "fd-payment-api.fullname" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "fd-payment-api.fullname" . }}
+    spec:
+      containers:
+        - name: fd-payment-api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.service.targetPort }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "fd-payment-api.fullname" . }}-config
+          resources:
+{{ toYaml .Values.resources | indent 12 }}

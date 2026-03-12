@@ -1,0 +1,81 @@
+{
+  "title": "FD Payment API",
+  "uid": "fd-payment-api-v1",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "HTTP Requests by Status",
+      "targets": [
+        {
+          "expr": "sum(rate(fd_payment_api_http_requests_total[5m])) by (status)",
+          "legendFormat": "{{status}}"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "HTTP p95 Latency (ms)",
+      "targets": [
+        {
+          "expr": "rate(fd_payment_api_http_request_duration_ms_sum[5m]) / rate(fd_payment_api_http_request_duration_ms_count[5m])",
+          "legendFormat": "avg"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Validation Failures",
+      "targets": [
+        {
+          "expr": "sum(rate(fd_payment_api_validation_failures_total[5m]))",
+          "legendFormat": "validation_failures"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Rate Limited (429)",
+      "targets": [
+        {
+          "expr": "sum(rate(fd_payment_api_rate_limited_total[5m]))",
+          "legendFormat": "rate_limited"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Kafka Publish Latency (ms)",
+      "targets": [
+        {
+          "expr": "rate(fd_payment_api_publish_duration_ms_sum[5m]) / rate(fd_payment_api_publish_duration_ms_count[5m])",
+          "legendFormat": "avg"
+        }
+      ],
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8}
+    },
+    {
+      "type": "timeseries",
+      "title": "Kafka Publish Failures",
+      "targets": [
+        {
+          "expr": "sum(rate(fd_payment_api_publish_duration_ms_count{result=\"failure\"}[5m]))",
+          "legendFormat": "publish_failures"
+        }
+      ],
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8}
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  }
+}
